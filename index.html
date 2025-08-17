@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Browser LLM Calendar</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .loading-state {
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .model-selector {
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .model-selector h2 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .model-list {
+            display: grid;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .model-item {
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: #fafafa;
+        }
+
+        .model-item:hover {
+            border-color: #3498db;
+            background: #f0f8ff;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .model-item.selected {
+            border-color: #3498db;
+            background: #e3f2fd;
+        }
+
+        .model-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        .model-size {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .model-description {
+            color: #888;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .load-model-btn {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: background 0.3s ease;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .load-model-btn:hover {
+            background: #2980b9;
+        }
+
+        .load-model-btn:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loading-text {
+            font-size: 18px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .loading-details {
+            font-size: 14px;
+            color: #999;
+        }
+
+        .calendar-content {
+            display: none;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        .holiday {
+            background: #ffeb3b;
+            padding: 5px 10px;
+            margin: 5px 0;
+            border-radius: 4px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .error-state {
+            display: none;
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            border-left: 5px solid #e74c3c;
+        }
+
+        .error-title {
+            color: #e74c3c;
+            font-size: 20px;
+            margin-bottom: 10px;
+        }
+
+        .error-message {
+            color: #666;
+            font-size: 16px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Model Selector -->
+        <div id="model-selector" class="model-selector">
+            <h2>🤖 Select a Language Model</h2>
+            <p style="text-align: center; color: #666; margin-bottom: 30px;">
+                Choose from available WebLLM models to generate your personalized calendar
+            </p>
+            <div id="model-list" class="model-list">
+                <!-- Models will be populated here -->
+            </div>
+            <button id="load-model-btn" class="load-model-btn" disabled>
+                Load Selected Model
+            </button>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-state" class="loading-state" style="display: none;">
+            <div class="loading-spinner"></div>
+            <div class="loading-text">Generating your personalized calendar...</div>
+            <div class="loading-details">
+                <div id="loading-step">Detecting your location...</div>
+            </div>
+
+            <!-- Streaming Output Preview -->
+            <div id="streaming-preview" style="display: none; margin-top: 20px; text-align: left;">
+                <h4 style="color: #666; margin-bottom: 10px;">Generated Content Preview:</h4>
+                <div id="streaming-content" style="
+                    background: #f8f9fa; 
+                    border: 1px solid #dee2e6; 
+                    border-radius: 4px; 
+                    padding: 15px; 
+                    max-height: 300px; 
+                    overflow-y: auto; 
+                    font-family: 'Courier New', monospace; 
+                    font-size: 11px; 
+                    line-height: 1.4;
+                    white-space: pre-wrap; 
+                    word-wrap: break-word;
+                    color: #495057;
+                "></div>
+            </div>
+        </div>
+
+        <!-- Calendar Content Placeholder -->
+        <div id="calendar-content" class="calendar-content">
+            <!-- Generated calendar will be injected here -->
+        </div>
+
+        <!-- Error State -->
+        <div id="error-state" class="error-state">
+            <div class="error-title">Something went wrong</div>
+            <div class="error-message" id="error-message">
+                Unable to generate your calendar. Please refresh the page to try again.
+            </div>
+        </div>
+    </div>
+
+    <!-- WebLLM Library -->
+    <script type="module">
+        import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+        window.webllm = webllm;
+    </script>
+
+    <script>
+        console.log('Browser LLM Calendar initialized');
+
+        // Function to update loading step
+        function updateLoadingStep(step) {
+            const loadingStep = document.getElementById('loading-step');
+            if (loadingStep) {
+                loadingStep.textContent = step;
+            }
+        }
+
+        // Function to show model selector
+        function showModelSelector() {
+            document.getElementById('model-selector').style.display = 'block';
+            document.getElementById('loading-state').style.display = 'none';
+            document.getElementById('calendar-content').style.display = 'none';
+            document.getElementById('error-state').style.display = 'none';
+        }
+
+        // Function to show loading state
+        function showLoading() {
+            document.getElementById('model-selector').style.display = 'none';
+            document.getElementById('loading-state').style.display = 'block';
+            document.getElementById('calendar-content').style.display = 'none';
+            document.getElementById('error-state').style.display = 'none';
+        }
+
+        // Function to show calendar content
+        function showCalendar() {
+            document.getElementById('model-selector').style.display = 'none';
+            document.getElementById('loading-state').style.display = 'none';
+            document.getElementById('calendar-content').style.display = 'block';
+            document.getElementById('error-state').style.display = 'none';
+        }
+
+        // Function to show error state
+        function showError(message) {
+            document.getElementById('model-selector').style.display = 'none';
+            document.getElementById('loading-state').style.display = 'none';
+            document.getElementById('calendar-content').style.display = 'none';
+            document.getElementById('error-state').style.display = 'block';
+            document.getElementById('error-message').textContent = message;
+        }
+
+        // Function to show streaming preview
+        function showStreamingPreview() {
+            const streamingPreview = document.getElementById('streaming-preview');
+            if (streamingPreview) {
+                streamingPreview.style.display = 'block';
+            }
+        }
+
+        // Function to update streaming content
+        function updateStreamingContent(content) {
+            const streamingContent = document.getElementById('streaming-content');
+            if (streamingContent) {
+                streamingContent.textContent = content;
+                // Auto-scroll to bottom
+                streamingContent.scrollTop = streamingContent.scrollHeight;
+            }
+        }
+
+        // Function to hide streaming preview
+        function hideStreamingPreview() {
+            const streamingPreview = document.getElementById('streaming-preview');
+            if (streamingPreview) {
+                streamingPreview.style.display = 'none';
+            }
+        }
+
+        // Function to format model size
+        function formatModelSize(sizeInMB) {
+            if (sizeInMB >= 1024) {
+                return `${(sizeInMB / 1024).toFixed(1)} GB`;
+            }
+            return `${sizeInMB} MB`;
+        }
+
+        // Function to get model description
+        function getModelDescription(modelId) {
+            const id = modelId.toLowerCase();
+            if (id.includes('gemma')) {
+                return 'Google\'s Gemma model - lightweight and efficient for general tasks';
+            } else if (id.includes('phi')) {
+                return 'Microsoft\'s Phi model - optimized for reasoning and code generation';
+            } else if (id.includes('qwen')) {
+                return 'Alibaba\'s Qwen model - multilingual capabilities with strong performance';
+            } else if (id.includes('llama')) {
+                return 'Meta\'s Llama model - versatile and powerful for various tasks';
+            } else if (id.includes('tinyllama')) {
+                return 'Compact Llama variant - very fast with good general capabilities';
+            }
+            return 'High-quality language model for text generation';
+        }
+
+        // Function to populate model list
+        async function populateModelList() {
+            try {
+                const models = await llmManager.getAvailableModels();
+                const modelList = document.getElementById('model-list');
+                
+                if (models.length === 0) {
+                    modelList.innerHTML = '<p style="text-align: center; color: #666;">No compatible models found. Please check your internet connection.</p>';
+                    return;
+                }
+
+                modelList.innerHTML = '';
+                
+                models.forEach(model => {
+                    const modelItem = document.createElement('div');
+                    modelItem.className = 'model-item';
+                    modelItem.setAttribute('data-model-id', model.model_id);
+                    
+                    modelItem.innerHTML = `
+                        <div class="model-name">${model.model_id}</div>
+                        <div class="model-size">Size: ${formatModelSize(model.vram_required_MB)}</div>
+                        <div class="model-description">${getModelDescription(model.model_id)}</div>
+                    `;
+                    
+                    modelItem.addEventListener('click', () => {
+                        // Remove selection from other items
+                        document.querySelectorAll('.model-item').forEach(item => {
+                            item.classList.remove('selected');
+                        });
+                        
+                        // Select this item
+                        modelItem.classList.add('selected');
+                        selectedModelId = model.model_id;
+                        
+                        // Enable load button
+                        document.getElementById('load-model-btn').disabled = false;
+                    });
+                    
+                    modelList.appendChild(modelItem);
+                });
+                
+                console.log(`✅ Populated ${models.length} models in selector`);
+                
+            } catch (error) {
+                console.error('Failed to populate model list:', error);
+                const modelList = document.getElementById('model-list');
+                modelList.innerHTML = '<p style="text-align: center; color: #e74c3c;">Failed to load models. Please refresh the page to try again.</p>';
+            }
+        }
+
+        // Function to handle model loading
+        async function handleModelLoad() {
+            if (!selectedModelId) {
+                return;
+            }
+            
+            try {
+                showLoading();
+                updateLoadingStep('Preparing to load model...');
+                
+                // Initialize the LLM with selected model
+                await llmManager.initialize(selectedModelId);
+                
+                // Store app data
+                appData = {
+                    country: await detectUserCountry(),
+                    dateInfo: getCurrentDate(),
+                    llmManager: llmManager,
+                    selectedModel: selectedModelId
+                };
+                
+                console.log(`🎯 Model loaded successfully: ${selectedModelId}`);
+                console.log('📊 App Data:', appData);
+                
+                // Generate and display the calendar
+                await generateAndDisplayCalendar(appData.country, appData.dateInfo.year, appData.dateInfo.date);
+                
+            } catch (error) {
+                console.error('Failed to load model and generate calendar:', error);
+                
+                let errorMessage = 'Failed to load the selected model. Please try a different model or refresh the page.';
+                
+                if (error.message.includes('WebAssembly')) {
+                    errorMessage = 'Your browser does not support WebAssembly. Please try using Chrome, Firefox, Safari, or Edge.';
+                } else if (error.message.includes('memory')) {
+                    errorMessage = 'Your device may not have enough memory to run this model. Try selecting a smaller model.';
+                } else if (error.message.includes('network') || error.message.includes('fetch')) {
+                    errorMessage = 'Network error while downloading the model. Please check your internet connection and try again.';
+                }
+                
+                showError(errorMessage);
+            }
+        }
+
+        // Location Detection Functions
+        async function detectUserCountry() {
+            try {
+                updateLoadingStep('Detecting your location...');
+
+                // Use ipapi.co for GeoIP detection - simple and free
+                const response = await fetch('https://ipapi.co/json/', {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                if (data.country_name) {
+                    console.log(`✅ Location Detection Success: ${data.country_name}`);
+                    console.log('Full GeoIP data:', data);
+                    return data.country_name;
+                } else {
+                    throw new Error('No country data in response');
+                }
+
+            } catch (error) {
+                console.warn('❌ Location detection failed:', error);
+                console.log('🌍 Falling back to International calendar');
+                return 'International';
+            }
+        }
+
+        // Function to get current date and year
+        function getCurrentDate() {
+            const now = new Date();
+            return {
+                date: now,
+                year: now.getFullYear(),
+                month: now.getMonth() + 1, // JavaScript months are 0-indexed
+                day: now.getDate()
+            };
+        }
+
+        // LLM Manager Class
+        class LLMManager {
+            constructor() {
+                this.engine = null;
+                this.isInitialized = false;
+                this.selectedModel = null;
+                this.availableModels = [];
+            }
+
+            async getAvailableModels() {
+                try {
+                    // Wait for WebLLM to be available
+                    let attempts = 0;
+                    while (typeof window.webllm === 'undefined' && attempts < 50) {
+                        await new Promise(resolve => setTimeout(resolve, 100));
+                        attempts++;
+                    }
+
+                    if (typeof window.webllm === 'undefined') {
+                        throw new Error('WebLLM library failed to load');
+                    }
+
+                    // Get the available models from WebLLM
+                    const appConfig = window.webllm.prebuiltAppConfig;
+                    
+                    // Filter for smaller, commonly used models that work well in browsers
+                    const filteredModels = appConfig.model_list.filter(model => {
+                        const modelId = model.model_id.toLowerCase();
+                        return (
+                            modelId.includes('gemma') || 
+                            modelId.includes('phi') || 
+                            modelId.includes('qwen') ||
+                            modelId.includes('llama-3') ||
+                            modelId.includes('tinyllama')
+                        ) && (
+                            // Prefer smaller models for better browser performance
+                            model.vram_required_MB && model.vram_required_MB < 8000
+                        );
+                    });
+
+                    // Remove duplicates based on model_id and sort by size
+                    const uniqueModels = [];
+                    const seenModelIds = new Set();
+                    
+                    for (const model of filteredModels) {
+                        if (!seenModelIds.has(model.model_id)) {
+                            seenModelIds.add(model.model_id);
+                            uniqueModels.push(model);
+                        }
+                    }
+
+                    // Sort by size (smallest first) and then by name for consistency
+                    this.availableModels = uniqueModels.sort((a, b) => {
+                        if (a.vram_required_MB !== b.vram_required_MB) {
+                            return a.vram_required_MB - b.vram_required_MB;
+                        }
+                        return a.model_id.localeCompare(b.model_id);
+                    });
+
+                    console.log(`Found ${this.availableModels.length} unique models:`, 
+                        this.availableModels.map(m => `${m.model_id} (${m.vram_required_MB}MB)`));
+
+                    return this.availableModels;
+                } catch (error) {
+                    console.error('Failed to get available models:', error);
+                    return [];
+                }
+            }
+
+            async initialize(modelId) {
+                try {
+                    updateLoadingStep('Checking browser compatibility...');
+
+                    // Check for WebAssembly support
+                    if (typeof WebAssembly === 'undefined') {
+                        throw new Error('Your browser does not support WebAssembly, which is required for running the language model');
+                    }
+
+                    // Check available memory (rough estimate)
+                    if (navigator.deviceMemory && navigator.deviceMemory < 4) {
+                        console.warn('Low device memory detected, this may cause issues');
+                    }
+
+                    updateLoadingStep('Initializing language model...');
+                    console.log('� Starting LLM initialization with model:', modelId);
+
+                    // Create WebLLM engine
+                    this.engine = new window.webllm.MLCEngine();
+
+                    updateLoadingStep('Loading model files...');
+
+                    // Set up progress callback for model loading
+                    const initProgressCallback = (report) => {
+                        console.log('Model loading progress:', report);
+                        if (report.text) {
+                            updateLoadingStep(`Loading model: ${report.text}`);
+                        }
+                        if (report.progress !== undefined) {
+                            const percentage = Math.round(report.progress * 100);
+                            updateLoadingStep(`Loading model: ${percentage}%`);
+                        }
+                    };
+
+                    console.log(`🔄 Loading model: ${modelId}`);
+                    updateLoadingStep(`Loading ${modelId}...`);
+
+                    await this.engine.reload(modelId, undefined, {
+                        initProgressCallback: initProgressCallback
+                    });
+
+                    this.isInitialized = true;
+                    this.selectedModel = modelId;
+                    console.log('✅ LLM initialization complete');
+                    updateLoadingStep('Language model ready!');
+
+                } catch (error) {
+                    console.error('❌ LLM initialization failed:', error);
+                    this.isInitialized = false;
+                    throw new Error(`Failed to initialize language model: ${error.message}`);
+                }
+            }
+
+            // Generate country-specific prompt for calendar creation
+            generatePrompt(country, year, currentDate) {
+                // Format current date for highlighting
+                const monthNames = [
+                    'January', 'February', 'March', 'April', 'May', 'June',
+                    'July', 'August', 'September', 'October', 'November', 'December'
+                ];
+                const todayFormatted = `${monthNames[currentDate.getMonth()]} ${currentDate.getDate()}, ${currentDate.getFullYear()}`;
+
+                // Base prompt structure
+                let prompt = `Create a complete HTML calendar for ${country} for the year ${year}. Today's date is ${todayFormatted} - make sure to highlight this date prominently with a special background color or border to make it stand out.`;
+
+                // Add country-specific instructions
+                if (country === 'United States' || country === 'USA') {
+                    prompt += ` Include major US holidays like Independence Day, Thanksgiving, Memorial Day, Labor Day, and Christmas. Use red, white, and blue color themes.`;
+                } else if (country === 'United Kingdom' || country === 'UK') {
+                    prompt += ` Include UK bank holidays like Easter Monday, May Day, Spring Bank Holiday, Summer Bank Holiday, and Christmas. Use traditional British colors.`;
+                } else if (country === 'Canada') {
+                    prompt += ` Include Canadian holidays like Canada Day, Victoria Day, Thanksgiving (October), and Remembrance Day. Use red and white maple leaf themes.`;
+                } else if (country === 'Australia') {
+                    prompt += ` Include Australian holidays like Australia Day, ANZAC Day, Queen's Birthday, and Melbourne Cup Day. Use green and gold themes.`;
+                } else if (country === 'Germany') {
+                    prompt += ` Include German holidays like German Unity Day, Christmas, Easter, and regional holidays. Use black, red, and gold color themes.`;
+                } else if (country === 'France') {
+                    prompt += ` Include French holidays like Bastille Day, All Saints' Day, Armistice Day, and Christmas. Use blue, white, and red tricolor themes.`;
+                } else if (country === 'Japan') {
+                    prompt += ` Include Japanese holidays like Golden Week, Obon, Culture Day, and New Year. Use traditional Japanese design elements and colors.`;
+                } else if (country === 'India') {
+                    prompt += ` Include Indian holidays like Diwali, Holi, Independence Day, and Gandhi Jayanti. Use vibrant colors and traditional patterns.`;
+                } else {
+                    // International/generic calendar
+                    prompt += ` Include major international and local holidays like New Year's Day, Christmas, and other widely celebrated holidays. Use a clean, modern design.`;
+                }
+
+                // Add technical requirements
+                prompt += ` Make it visually appealing with embedded CSS styling. Include a proper calendar grid layout showing all 12 months. Highlight holidays with different colors or styling. Return only valid HTML with embedded CSS, no explanations or markdown formatting.`;
+                prompt += ` TASK: Generate a complete HTML file for a yearly calendar.  
+Follow these instructions carefully:  
+
+1. The output must be ONLY valid HTML code. Do not add explanations or comments.  
+2. Use the correct <!DOCTYPE html> declaration and include <html>, <head>, and <body> tags.  
+3. Title the page "Yearly Calendar - 2025".  
+4. Inside the body:  
+   - Create a large container <div> for the entire calendar.  
+   - Inside it, create 12 sections, one for each month (January through December).  
+   - Each month should have a clear heading <h2> with the month name.  
+   - Beneath each heading, include a <table> representing that month’s calendar.  
+
+5. Calendar Table Formatting:  
+   - The first row must list the days of the week, starting with Sunday.  
+   - Each row below represents one week.  
+   - Dates should be placed in the correct day of the week position according to the 2025 calendar.  
+   - Empty days should be filled with blank <td>.  
+   - Each table must have 7 columns, one per weekday.  
+
+6. Apply simple CSS styling in a <style> block inside the <head>:  
+   - Give the calendar a clean layout with borders around table cells.  
+   - Center align text in table cells.  
+   - Add light shading for weekend columns (Saturday and Sunday).  
+   - Add some margin or padding so each month is visually separated.  
+
+OUTPUT FORMAT:  
+- Return ONLY the final HTML code, properly indented, with no explanations, comments, or extra text.  
+ `;
+
+                return prompt;
+            }
+
+
+
+            async generateCalendar(country, year, currentDate) {
+                if (!this.isInitialized) {
+                    throw new Error('LLM not initialized. Call initialize() first.');
+                }
+
+                const maxRetries = 3;
+                const timeoutMs = 180000; // 3 minute timeout for proper generation
+
+                for (let attempt = 1; attempt <= maxRetries; attempt++) {
+                    try {
+                        updateLoadingStep(`Generating calendar for ${country}... (attempt ${attempt}/${maxRetries})`);
+                        console.log(`🎨 Generating calendar for ${country} in ${year} (attempt ${attempt}/${maxRetries})`);
+
+                        // Generate the country-specific prompt
+                        const prompt = this.generatePrompt(country, year, currentDate);
+                        console.log('📝 Generated prompt:', prompt);
+
+                        // Create progress monitoring
+                        let progressInterval;
+                        let elapsedSeconds = 0;
+
+                        const startProgressMonitoring = () => {
+                            progressInterval = setInterval(() => {
+                                elapsedSeconds += 5;
+                                const minutes = Math.floor(elapsedSeconds / 60);
+                                const seconds = elapsedSeconds % 60;
+                                updateLoadingStep(`Generating calendar... ${minutes}:${seconds.toString().padStart(2, '0')} elapsed`);
+                                console.log(`⏱️ Generation in progress: ${elapsedSeconds}s elapsed`);
+                            }, 5000);
+                        };
+
+                        const stopProgressMonitoring = () => {
+                            if (progressInterval) {
+                                clearInterval(progressInterval);
+                            }
+                        };
+
+                        // Start progress monitoring
+                        startProgressMonitoring();
+
+                        try {
+                            // Create a timeout promise
+                            const timeoutPromise = new Promise((_, reject) => {
+                                setTimeout(() => {
+                                    stopProgressMonitoring();
+                                    reject(new Error('Generation timeout'));
+                                }, timeoutMs);
+                            });
+
+                            // Show streaming preview
+                            showStreamingPreview();
+                            updateLoadingStep('Generating calendar... (streaming output below)');
+
+                            // Create the streaming generation promise
+                            let generatedContent = '';
+                            const generationPromise = new Promise(async (resolve, reject) => {
+                                try {
+                                    const stream = await this.engine.chat.completions.create({
+                                        messages: [
+                                            {
+                                                role: "user",
+                                                content: `You are a helpful assistant that creates beautiful HTML calendars with embedded CSS. Always return valid HTML with proper styling. Never include markdown formatting or explanations, only pure HTML.
+
+${prompt}`
+                                            }
+                                        ],
+                                        temperature: 0.7,
+                                        max_tokens: 4000,
+                                        stream: true
+                                    });
+
+                                    // Process the stream
+                                    for await (const chunk of stream) {
+                                        if (chunk.choices && chunk.choices[0] && chunk.choices[0].delta && chunk.choices[0].delta.content) {
+                                            const newContent = chunk.choices[0].delta.content;
+                                            generatedContent += newContent;
+
+                                            // Update the streaming preview
+                                            updateStreamingContent(generatedContent);
+                                        }
+
+                                        // Check if generation is complete
+                                        if (chunk.choices && chunk.choices[0] && chunk.choices[0].finish_reason) {
+                                            break;
+                                        }
+                                    }
+
+                                    resolve({ choices: [{ message: { content: generatedContent } }] });
+                                } catch (error) {
+                                    reject(error);
+                                }
+                            });
+
+                            // Race between generation and timeout
+                            const response = await Promise.race([generationPromise, timeoutPromise]);
+
+                            // Stop progress monitoring on success
+                            stopProgressMonitoring();
+                            hideStreamingPreview();
+
+                            const finalContent = response.choices[0].message.content;
+
+                            // Basic validation of generated content
+                            if (!finalContent || finalContent.length < 100) {
+                                throw new Error('Generated content too short or empty');
+                            }
+
+                            // Clean up any markdown formatting that might be included
+                            let cleanedContent = finalContent;
+                            if (cleanedContent.includes('```html')) {
+                                cleanedContent = cleanedContent.replace(/```html\n?/g, '').replace(/```\n?/g, '');
+                            }
+
+                            if (!cleanedContent.toLowerCase().includes('<html') && !cleanedContent.toLowerCase().includes('<div')) {
+                                throw new Error('Generated content does not appear to be HTML');
+                            }
+
+                            console.log('✅ Calendar generation complete');
+                            console.log('Generated content length:', cleanedContent.length);
+
+                            return cleanedContent;
+
+                        } catch (generationError) {
+                            // Make sure to stop progress monitoring and hide streaming preview on error
+                            stopProgressMonitoring();
+                            hideStreamingPreview();
+                            throw generationError;
+                        }
+
+                    } catch (error) {
+                        console.error(`❌ Calendar generation attempt ${attempt} failed:`, error);
+
+                        // If this was the last attempt, throw the error
+                        if (attempt === maxRetries) {
+                            // Provide specific error messages based on error type
+                            if (error.message.includes('timeout')) {
+                                throw new Error('Calendar generation timed out after 3 minutes. This can happen with complex requests. Please try refreshing and trying again.');
+                            } else if (error.message.includes('too short')) {
+                                throw new Error('Generated calendar was incomplete. Please try again.');
+                            } else if (error.message.includes('HTML')) {
+                                throw new Error('Generated content was not valid HTML. Please try again.');
+                            } else {
+                                throw new Error(`Failed to generate calendar: ${error.message}`);
+                            }
+                        }
+
+                        // Wait a bit before retrying
+                        await new Promise(resolve => setTimeout(resolve, 5000));
+                        updateLoadingStep(`Retrying calendar generation in 5 seconds...`);
+                    }
+                }
+            }
+
+            // Cleanup method
+            async cleanup() {
+                if (this.engine) {
+                    try {
+                        await this.engine.unload();
+                        console.log('🧹 LLM engine cleaned up');
+                    } catch (error) {
+                        console.warn('Warning during LLM cleanup:', error);
+                    }
+                }
+                this.isInitialized = false;
+            }
+        }
+
+        // Global variables
+        let llmManager = null;
+        let selectedModelId = null;
+        let appData = {};
+
+
+
+        // Function to generate and display calendar
+        async function generateAndDisplayCalendar(country, year, currentDate) {
+            try {
+                updateLoadingStep('Generating your personalized calendar...');
+
+                // Generate the calendar HTML using the LLM
+                const calendarHTML = await llmManager.generateCalendar(country, year, currentDate);
+
+                // Inject the generated calendar into the page
+                const calendarContainer = document.getElementById('calendar-content');
+                calendarContainer.innerHTML = calendarHTML;
+
+                // Show the calendar
+                showCalendar();
+
+                console.log('🎉 Calendar successfully generated and displayed!');
+
+            } catch (error) {
+                console.error('❌ Failed to generate and display calendar:', error);
+
+                // Show error with specific message
+                let errorMessage = error.message || 'Failed to generate calendar. Please refresh the page to try again.';
+                showError(errorMessage);
+            }
+        }
+
+        // Main initialization function
+        async function initializeApp() {
+            try {
+                console.log('🚀 Initializing Browser LLM Calendar...');
+                
+                // Wait for WebLLM to be available
+                let attempts = 0;
+                while (typeof window.webllm === 'undefined' && attempts < 50) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    attempts++;
+                }
+
+                if (typeof window.webllm === 'undefined') {
+                    throw new Error('WebLLM library failed to load - please check your internet connection');
+                }
+
+                // Initialize LLM manager (but don't load a model yet)
+                llmManager = new LLMManager();
+                
+                // Show model selector and populate models
+                showModelSelector();
+                await populateModelList();
+                
+                // Set up event listener for load button
+                document.getElementById('load-model-btn').addEventListener('click', handleModelLoad);
+                
+                console.log('✅ App initialization complete - ready for model selection');
+
+            } catch (error) {
+                console.error('App initialization failed:', error);
+
+                let errorMessage = 'Failed to initialize the application. Please refresh the page to try again.';
+
+                if (error.message.includes('WebLLM')) {
+                    errorMessage = 'Failed to load WebLLM library. Please check your internet connection and try again.';
+                } else if (error.message.includes('WebAssembly')) {
+                    errorMessage = 'Your browser does not support WebAssembly. Please try using Chrome, Firefox, Safari, or Edge.';
+                }
+
+                showError(errorMessage);
+            }
+        }
+
+        // Start the app when page loads
+        document.addEventListener('DOMContentLoaded', initializeApp);
+    </script>
+</body>
+
+</html>
